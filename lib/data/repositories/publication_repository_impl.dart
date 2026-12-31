@@ -32,26 +32,74 @@ class PublicationRepositoryImpl implements PublicationRepository {
   @override
   DateTime? get lastSyncTime => _storage.getLastSyncTime();
 
+  List<String> _resolveInterestTerms(List<String> interests) {
+    final terms = <String>[];
+    for (final id in interests) {
+      final match = AppDisciplines.all.where((d) => d.id == id);
+      final raw = match.isNotEmpty ? match.first.name : id;
+      final cleaned = raw
+          .replaceAll(RegExp(r'\bresearch\b', caseSensitive: false), '')
+          .trim();
+      if (cleaned.isNotEmpty &&
+          !terms.any((t) => t.toLowerCase() == cleaned.toLowerCase())) {
+        terms.add(cleaned);
+      }
+    }
+    if (terms.isEmpty) {
+      return const ['Oryza sativa', 'genomic selection', 'plant breeding'];
+    }
+    return terms;
+  }
+
   String _buildInterestQuery(
     List<String> interests,
     List<String> followedJournals,
     List<String> followedAuthors,
   ) {
-    final topicQueries = <String>[];
-    for (final id in interests) {
-      final match = AppDisciplines.all.where((d) => d.id == id);
-      if (match.isNotEmpty) {
-        topicQueries.add(match.first.name);
-      } else {
-        topicQueries.add(id);
+    final terms = _resolveInterestTerms(interests);
+    final quoted = [
+      ...terms.take(4).map((t) => '"$t"'),
+      ...followedAuthors.take(1).map((a) => '"$a"'),
+    ];
+    if (quoted.isEmpty) {
+      return '"Oryza sativa" OR "genomic selection" OR "plant breeding"';
+    }
+    return quoted.join(' OR ');
+  }
+
+  bool _isRelevant(
+    Publication p,
+    List<String> resolvedTerms,
+    List<String> followedJournals,
+    List<String> followedAuthors,
+  ) {
+    final haystack =
+        '${p.title} ${p.abstractText} ${p.keywords.join(' ')} ${p.journal}'
+            .toLowerCase();
+
+    for (final term in resolvedTerms) {
+      final lower = term.toLowerCase();
+      if (lower.isNotEmpty && haystack.contains(lower)) return true;
+      // Match multi-word phrases when all meaningful tokens appear
+      final tokens = lower
+          .split(RegExp(r'\s+'))
+          .where((t) => t.length >= 4)
+          .toList();
+      if (tokens.length >= 2 && tokens.every(haystack.contains)) {
+        return true;
       }
     }
-    final combined = [
-      ...topicQueries.take(3),
-      ...followedAuthors.take(1),
-    ];
-    if (combined.isEmpty) return 'Oryza sativa genomic selection plant breeding';
-    return combined.join(' OR ');
+    if (followedJournals
+        .any((j) => p.journal.toLowerCase().contains(j.toLowerCase()))) {
+      return true;
+    }
+    for (final author in followedAuthors) {
+      if (p.authors
+          .any((a) => a.toLowerCase().contains(author.toLowerCase()))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @override
@@ -65,7 +113,7 @@ class PublicationRepositoryImpl implements PublicationRepository {
     bool forceRefresh = false,
   }) async {
     final cacheKey =
-        'feed_${tab.name}_p${page}_${interests.take(3).join('_')}';
+        'feed_v2_${tab.name}_p${page}_${interests.take(3).join('_')}';
 
     if (!forceRefresh && page == 1) {
       final cached = _storage.readCachedFeed(cacheKey);
@@ -77,6 +125,7 @@ class PublicationRepositoryImpl implements PublicationRepository {
       }
     }
 
+    final resolvedTerms = _resolveInterestTerms(interests);
     final query = _buildInterestQuery(
       interests,
       followedJournals,
@@ -95,8 +144,9 @@ class PublicationRepositoryImpl implements PublicationRepository {
       FeedTab.trending => 'CITED desc',
     };
 
-    final filters = tab == FeedTab.trending
-        ? SearchFilters(yearFrom: DateTime.now().year - 2)
+    final yearFrom = tab == FeedTab.trending ? DateTime.now().year - 2 : null;
+    final filters = yearFrom != null
+        ? SearchFilters(yearFrom: yearFrom)
         : const SearchFilters();
 
     final merged = <String, Publication>{};
@@ -119,6 +169,7 @@ class PublicationRepositoryImpl implements PublicationRepository {
       _europePmc
           .search(
             query: query,
+            yearFrom: yearFrom,
             page: page,
             pageSize: (pageSize / 2).ceil(),
             sort: epmcSort,
@@ -136,7 +187,17 @@ class PublicationRepositoryImpl implements PublicationRepository {
       }
     }
 
-    final deduplicated = merged.values.toList();
+    // Remove clearly off-topic papers (e.g. cardiology/clinical papers leaking from Europe PMC)
+    final relevant = merged.values
+        .where((p) => _isRelevant(
+              p,
+              resolvedTerms,
+              followedJournals,
+              followedAuthors,
+            ))
+        .toList();
+
+    final deduplicated = relevant.isNotEmpty ? relevant : merged.values.toList();
 
     if (deduplicated.isEmpty) {
       // Fallback to stale cache if offline or rate-limited
@@ -165,12 +226,12 @@ class PublicationRepositoryImpl implements PublicationRepository {
       case FeedTab.recommended:
         deduplicated.sort((a, b) => _recommendationScore(
               b,
-              interests,
+              resolvedTerms,
               followedJournals,
               followedAuthors,
             ).compareTo(_recommendationScore(
               a,
-              interests,
+              resolvedTerms,
               followedJournals,
               followedAuthors,
             )));

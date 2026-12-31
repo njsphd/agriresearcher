@@ -16,6 +16,7 @@ class PaperCard extends StatelessWidget {
     this.onToggleRead,
     this.onArchive,
     this.archiveLabel = 'Archive',
+    this.watchedGenes = const [],
   });
 
   final Publication publication;
@@ -27,6 +28,7 @@ class PaperCard extends StatelessWidget {
   final VoidCallback? onToggleRead;
   final VoidCallback? onArchive;
   final String archiveLabel;
+  final List<String> watchedGenes;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +150,65 @@ class PaperCard extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 10),
+              // Matched Gene / QTL Watchlist badges
+              if (watchedGenes.isNotEmpty) ...[
+                Builder(
+                  builder: (context) {
+                    final haystack =
+                        '${p.title} ${p.abstractText} ${p.keywords.join(' ')}'
+                            .toLowerCase();
+                    final matched = watchedGenes
+                        .where((g) =>
+                            g.trim().isNotEmpty &&
+                            haystack.contains(g.toLowerCase()))
+                        .toList();
+                    if (matched.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: matched.map((gene) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0F766E)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFF0F766E)
+                                    .withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.biotech_rounded,
+                                  size: 12,
+                                  color: Color(0xFF0F766E),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  gene,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F766E),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  },
+                ),
+              ],
               // Metadata chips
               Wrap(
                 spacing: 6,

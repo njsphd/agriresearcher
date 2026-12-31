@@ -14,6 +14,7 @@ class EuropePmcApi {
   Future<List<Publication>> search({
     required String query,
     String? journalIssn,
+    int? yearFrom,
     int page = 1,
     int pageSize = AppConstants.defaultPageSize,
     String sort = 'P_PDATE_D desc', // newest first
@@ -24,6 +25,8 @@ class EuropePmcApi {
       if (journalIssn != null && journalIssn.trim().isNotEmpty)
         'ISSN:"${journalIssn.trim()}"',
       if (trimmed.isNotEmpty) '($trimmed)',
+      if (yearFrom != null)
+        'FIRST_PDATE:[$yearFrom-01-01 TO ${DateTime.now().year + 1}-12-31]',
       if (openAccessOnly) 'OPEN_ACCESS:Y',
     ];
     final fullQuery = parts.join(' AND ');

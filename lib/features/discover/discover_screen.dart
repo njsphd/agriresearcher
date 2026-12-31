@@ -16,6 +16,12 @@ class DiscoverScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final prefs = ref.watch(preferencesProvider);
+    final annotations = ref.watch(annotationsProvider);
+    final latestItems = ref.watch(latestFeedProvider).items;
+    final unreadCount = latestItems
+        .where((p) => !(annotations[p.id]?.isRead ?? false))
+        .length;
 
     return DefaultTabController(
       length: 3,
@@ -29,6 +35,24 @@ class DiscoverScreen extends ConsumerWidget {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: prefs.hideReadInFeed
+                  ? 'Showing unread only (tap to show all)'
+                  : 'Hide already read papers',
+              icon: Badge(
+                isLabelVisible: unreadCount > 0,
+                label: Text('$unreadCount'),
+                child: Icon(
+                  prefs.hideReadInFeed
+                      ? Icons.mark_email_unread_rounded
+                      : Icons.mark_email_read_outlined,
+                  color: prefs.hideReadInFeed ? scheme.primary : null,
+                ),
+              ),
+              onPressed: () {
+                ref.read(preferencesProvider.notifier).toggleHideReadInFeed();
+              },
+            ),
             IconButton(
               tooltip: 'Search publications',
               icon: const Icon(Icons.search_rounded),
@@ -86,6 +110,20 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
     with AutomaticKeepAliveClientMixin {
   final ScrollController _scrollController = ScrollController();
 
+  static const _quickCropTraits = <String>[
+    'Rice',
+    'Wheat',
+    'Maize',
+    'Cotton',
+    'Yield',
+    'Heterosis',
+    'BLB',
+    'Blast',
+    'BPH',
+    'Drought',
+    'Salinity',
+  ];
+
   @override
   bool get wantKeepAlive => true;
 
@@ -122,11 +160,15 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
     final annotations = ref.watch(annotationsProvider);
     final prefs = ref.watch(preferencesProvider);
 
+    final visibleItems = prefs.hideReadInFeed
+        ? feed.items.where((p) => !(annotations[p.id]?.isRead ?? false)).toList()
+        : feed.items;
+
     if (feed.isLoading && feed.items.isEmpty) {
       return ListView.builder(
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: 5,
-        itemBuilder: (_, __) => const SkeletonCard(),
+        itemBuilder: (_, _) => const SkeletonCard(),
       );
     }
 
@@ -140,13 +182,25 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
       );
     }
 
-    if (feed.items.isEmpty) {
+    if (visibleItems.isEmpty) {
       return EmptyState(
-        icon: Icons.article_outlined,
-        title: 'No matching papers found',
-        message: 'Try adding broader keywords or refreshing your feed.',
-        actionLabel: 'Refresh',
-        onAction: () => ref.read(_provider.notifier).loadInitial(),
+        icon: prefs.hideReadInFeed
+            ? Icons.done_all_rounded
+            : Icons.article_outlined,
+        title: prefs.hideReadInFeed
+            ? 'All caught up!'
+            : 'No matching papers found',
+        message: prefs.hideReadInFeed
+            ? 'You have read every loaded paper. Tap below to show all papers or pull down to refresh.'
+            : 'Try adding broader keywords or refreshing your feed.',
+        actionLabel: prefs.hideReadInFeed ? 'Show All' : 'Refresh',
+        onAction: () {
+          if (prefs.hideReadInFeed) {
+            ref.read(preferencesProvider.notifier).toggleHideReadInFeed();
+          } else {
+            ref.read(_provider.notifier).loadInitial();
+          }
+        },
       );
     }
 
@@ -155,19 +209,25 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 8, bottom: 24),
-        itemCount: feed.items.length + 2,
+        padding: const EdgeInsets.only(top: 6, bottom: 24),
+        itemCount: visibleItems.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
-            // Compact active-interests strip
-            final chips = prefs.customKeywords.take(5).toList();
+            // Compact crop/trait & active-interests strip
+            final chips = [
+              ...prefs.customKeywords.take(4),
+              ..._quickCropTraits.where(
+                (t) => !prefs.customKeywords
+                    .any((k) => k.toLowerCase() == t.toLowerCase()),
+              ),
+            ];
             return SizedBox(
               height: 54,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 itemCount: chips.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (context, i) {
                   if (i == chips.length) {
                     return ActionChip(
@@ -198,7 +258,7 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
             );
           }
 
-          if (index == feed.items.length + 1) {
+          if (index == visibleItems.length + 1) {
             if (feed.isLoadingMore) {
               return const Padding(
                 padding: EdgeInsets.all(20),
@@ -208,7 +268,7 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
             return const SizedBox(height: 16);
           }
 
-          final pub = feed.items[index - 1];
+          final pub = visibleItems[index - 1];
           final isSaved = bookmarks.contains(pub.id);
           final isRead = annotations[pub.id]?.isRead ?? false;
 
@@ -216,6 +276,7 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
             publication: pub,
             isBookmarked: isSaved,
             isRead: isRead,
+            watchedGenes: prefs.watchedGenes,
             onTap: () {
               ref.read(annotationsProvider.notifier).markRead(pub);
               Navigator.of(context).push(
@@ -240,19 +301,25 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
               );
             },
             onArchive: () {
-              ref.read(_provider.notifier).hidePaper(pub.id);
+              ref.read(_provider.notifier).archivePaper(pub);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Publication archived from your feed.'),
-                  duration: Duration(seconds: 2),
+                SnackBar(
+                  content: const Text('Moved to Saved → Archive.'),
+                  action: SnackBarAction(
+                    label: 'Undo',
+                    onPressed: () {
+                      ref.read(archivedProvider.notifier).unarchive(pub.id);
+                      ref.read(_provider.notifier).loadInitial();
+                    },
+                  ),
                 ),
               );
             },
             onHide: () {
-              ref.read(_provider.notifier).hidePaper(pub.id);
+              ref.read(_provider.notifier).archivePaper(pub);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Publication archived from your feed.'),
+                  content: Text('Moved to Saved → Archive.'),
                   duration: Duration(seconds: 2),
                 ),
               );

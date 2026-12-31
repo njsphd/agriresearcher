@@ -15,6 +15,30 @@ class PdfViewerScreen extends StatefulWidget {
   final String title;
   final String pdfUrl;
 
+  /// Returns total bytes used by persistently cached offline PDFs.
+  static Future<({int count, int bytes})> cacheStats() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/cached_pdfs');
+    if (!await dir.exists()) return (count: 0, bytes: 0);
+    var count = 0;
+    var bytes = 0;
+    await for (final entity in dir.list()) {
+      if (entity is File && entity.path.endsWith('.pdf')) {
+        count++;
+        bytes += await entity.length();
+      }
+    }
+    return (count: count, bytes: bytes);
+  }
+
+  static Future<void> clearCache() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/cached_pdfs');
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  }
+
   @override
   State<PdfViewerScreen> createState() => _PdfViewerScreenState();
 }
@@ -25,19 +49,41 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   int _pages = 0;
   int _currentPage = 0;
   bool _loading = true;
+  bool _loadedFromCache = false;
 
   @override
   void initState() {
     super.initState();
-    _downloadPdf();
+    _loadOrDownloadPdf();
   }
 
-  Future<void> _downloadPdf() async {
+  Future<File> _cacheFile() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/cached_pdfs');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    final fileName = 'paper_${widget.pdfUrl.hashCode.abs()}.pdf';
+    return File('${dir.path}/$fileName');
+  }
+
+  Future<void> _loadOrDownloadPdf() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      final file = await _cacheFile();
+      if (await file.exists() && await file.length() > 100) {
+        if (!mounted) return;
+        setState(() {
+          _localPath = file.path;
+          _loadedFromCache = true;
+          _loading = false;
+        });
+        return;
+      }
+
       final response = await http
           .get(Uri.parse(widget.pdfUrl))
           .timeout(const Duration(seconds: 30));
@@ -54,13 +100,11 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           'Publisher redirected to a web page instead of a direct PDF stream.',
         );
       }
-      final dir = await getTemporaryDirectory();
-      final fileName = 'paper_${widget.pdfUrl.hashCode.abs()}.pdf';
-      final file = File('${dir.path}/$fileName');
       await file.writeAsBytes(response.bodyBytes, flush: true);
       if (!mounted) return;
       setState(() {
         _localPath = file.path;
+        _loadedFromCache = false;
         _loading = false;
       });
     } catch (e) {
@@ -83,10 +127,24 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16),
+            ),
+            if (!_loading && _error == null)
+              Text(
+                _loadedFromCache ? 'Offline cached copy' : 'Saved for offline reading',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+          ],
         ),
         actions: [
           if (_pages > 0)
@@ -113,7 +171,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 12),
-                  Text('Loading open-access PDF...'),
+                  Text('Loading & caching open-access PDF...'),
                 ],
               ),
             )

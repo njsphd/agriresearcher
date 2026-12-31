@@ -10,6 +10,7 @@ import '../../domain/models/publication.dart';
 import '../../providers/app_providers.dart';
 import '../ai_assistant/ai_assistant_sheet.dart';
 import 'pdf_viewer_screen.dart';
+import 'share_card_dialog.dart';
 
 class PaperDetailScreen extends ConsumerStatefulWidget {
   const PaperDetailScreen({super.key, required this.publication});
@@ -21,14 +22,63 @@ class PaperDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PaperDetailScreenState extends ConsumerState<PaperDetailScreen> {
+  static const MethodChannel _ttsChannel = MethodChannel('agriresearcher/tts');
   late Publication _pub = widget.publication;
   List<Publication> _related = const [];
   bool _loadingRelated = true;
+  bool _isSpeaking = false;
 
   @override
   void initState() {
     super.initState();
+    _ttsChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onDone' && mounted) {
+        setState(() => _isSpeaking = false);
+      }
+    });
     _enrichAndLoadRelated();
+  }
+
+  @override
+  void dispose() {
+    _ttsChannel.invokeMethod<void>('stop').catchError((_) {});
+    super.dispose();
+  }
+
+  Future<void> _toggleSpeak() async {
+    if (_isSpeaking) {
+      await _ttsChannel.invokeMethod<void>('stop').catchError((_) {});
+      if (mounted) setState(() => _isSpeaking = false);
+      return;
+    }
+    final text = [
+      _pub.title,
+      if (_pub.journal.isNotEmpty) 'Published in ${_pub.journal}.',
+      _pub.abstractText.isNotEmpty
+          ? _pub.abstractText
+          : 'No abstract is available for this publication.',
+    ].join('. ');
+    try {
+      final ok = await _ttsChannel.invokeMethod<bool>('speak', {'text': text});
+      if (!mounted) return;
+      if (ok == true) {
+        setState(() => _isSpeaking = true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Text-to-speech engine is not ready on this device.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Audio playback unavailable on this device.'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _enrichAndLoadRelated() async {
@@ -414,6 +464,26 @@ class _PaperDetailScreenState extends ConsumerState<PaperDetailScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              OutlinedButton.icon(
+                onPressed: _toggleSpeak,
+                icon: Icon(
+                  _isSpeaking
+                      ? Icons.stop_circle_outlined
+                      : Icons.volume_up_outlined,
+                  size: 18,
+                ),
+                label: Text(_isSpeaking ? 'Stop Audio' : 'Listen'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => ShareCardDialog(publication: _pub),
+                  );
+                },
+                icon: const Icon(Icons.image_outlined, size: 17),
+                label: const Text('Share Card'),
+              ),
               if (_pub.publisherUrl != null)
                 OutlinedButton.icon(
                   onPressed: () => _openUrl(_pub.publisherUrl!),

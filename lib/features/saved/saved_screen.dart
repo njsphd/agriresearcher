@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/utils/citation_formatter.dart';
 import '../../core/widgets/empty_state.dart';
@@ -79,12 +82,42 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
     );
   }
 
+  Future<void> _exportCitationFile(
+    List<Publication> papers,
+    CitationFormat format,
+  ) async {
+    if (papers.isEmpty) return;
+    final ext = format == CitationFormat.bibtex ? 'bib' : 'ris';
+    final content = papers
+        .map((p) => CitationFormatter.format(p, format))
+        .join('\n\n');
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/agriresearcher_library.$ext');
+      await file.writeAsString(content, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: 'AgriResearcher Library (.$ext)',
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not export .$ext file: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookmarks = ref.watch(bookmarksProvider);
     final collections = ref.watch(collectionsProvider);
     final history = ref.watch(readingHistoryProvider);
+    final archived = ref.watch(archivedProvider);
     final annotations = ref.watch(annotationsProvider);
+    final watchedGenes = ref.watch(preferencesProvider).watchedGenes;
     final scheme = Theme.of(context).colorScheme;
 
     final filtered = _search.trim().isEmpty
@@ -99,21 +132,43 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
           }).toList();
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Saved Library'),
           actions: [
-            PopupMenuButton<CitationFormat>(
-              tooltip: 'Export all citations',
+            PopupMenuButton<String>(
+              tooltip: 'Export citations',
               icon: const Icon(Icons.download_rounded),
-              onSelected: (f) => _exportAllCitations(bookmarks, f),
-              itemBuilder: (_) => CitationFormat.values
-                  .map((f) => PopupMenuItem(
-                        value: f,
-                        child: Text('Copy all as ${f.label}'),
-                      ))
-                  .toList(),
+              onSelected: (value) {
+                if (value == 'file_bib') {
+                  _exportCitationFile(bookmarks, CitationFormat.bibtex);
+                } else if (value == 'file_ris') {
+                  _exportCitationFile(bookmarks, CitationFormat.ris);
+                } else {
+                  final fmt = CitationFormat.values.firstWhere(
+                    (f) => f.name == value,
+                  );
+                  _exportAllCitations(bookmarks, fmt);
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'file_bib',
+                  child: Text('Export .bib file (Zotero/Mendeley)'),
+                ),
+                const PopupMenuItem(
+                  value: 'file_ris',
+                  child: Text('Export .ris file (EndNote/Zotero)'),
+                ),
+                const PopupMenuDivider(),
+                ...CitationFormat.values.map(
+                  (f) => PopupMenuItem(
+                    value: f.name,
+                    child: Text('Copy all as ${f.label}'),
+                  ),
+                ),
+              ],
             ),
             IconButton(
               tooltip: 'New collection',
@@ -122,12 +177,15 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
             ),
           ],
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelColor: scheme.primary,
             indicatorColor: scheme.primary,
             tabs: [
               Tab(text: 'Bookmarks (${bookmarks.length})'),
               Tab(text: 'Collections (${collections.length})'),
               Tab(text: 'History (${history.length})'),
+              Tab(text: 'Archive (${archived.length})'),
             ],
           ),
         ),
@@ -166,6 +224,7 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                               publication: pub,
                               isBookmarked: true,
                               isRead: isRead,
+                              watchedGenes: watchedGenes,
                               onTap: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
@@ -193,17 +252,23 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                                   ),
                                 );
                               },
-                              archiveLabel: 'Remove',
+                              archiveLabel: 'Archive',
                               onArchive: () {
                                 ref.read(bookmarksProvider.notifier).toggle(pub);
+                                ref.read(archivedProvider.notifier).archive(pub);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: const Text('Removed from Saved.'),
+                                    content: const Text('Moved to Archive.'),
                                     action: SnackBarAction(
                                       label: 'Undo',
-                                      onPressed: () => ref
-                                          .read(bookmarksProvider.notifier)
-                                          .toggle(pub),
+                                      onPressed: () {
+                                        ref
+                                            .read(archivedProvider.notifier)
+                                            .unarchive(pub.id);
+                                        ref
+                                            .read(bookmarksProvider.notifier)
+                                            .toggle(pub);
+                                      },
                                     ),
                                   ),
                                 );
@@ -271,9 +336,9 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                       final pub = history[i];
                       return PaperCard(
                         publication: pub,
-                        isBookmarked:
-                            bookmarks.any((b) => b.id == pub.id),
+                        isBookmarked: bookmarks.any((b) => b.id == pub.id),
                         isRead: true,
+                        watchedGenes: watchedGenes,
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -286,6 +351,95 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                             ref.read(bookmarksProvider.notifier).toggle(pub),
                       );
                     },
+                  ),
+
+            // Archive tab
+            archived.isEmpty
+                ? const EmptyState(
+                    icon: Icons.archive_outlined,
+                    title: 'Archive is empty',
+                    message:
+                        'Swipe left on any paper in Discover, Search, or Saved to move it here. You can restore it anytime.',
+                  )
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${archived.length} archived papers',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => ref
+                                  .read(archivedProvider.notifier)
+                                  .clearAll(),
+                              icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                              label: const Text('Clear all'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          itemCount: archived.length,
+                          itemBuilder: (context, i) {
+                            final pub = archived[i];
+                            return Card(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 5,
+                              ),
+                              child: ListTile(
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          PaperDetailScreen(publication: pub),
+                                    ),
+                                  );
+                                },
+                                title: Text(
+                                  pub.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${pub.journal} • ${pub.formattedDate}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: FilledButton.tonal(
+                                  onPressed: () {
+                                    ref
+                                        .read(archivedProvider.notifier)
+                                        .unarchive(pub.id);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Restored from archive.'),
+                                        duration: Duration(seconds: 2),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text('Restore'),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
           ],
         ),

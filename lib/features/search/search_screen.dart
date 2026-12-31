@@ -376,10 +376,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         }
         final pub = _results[index];
         final isRead = annotations[pub.id]?.isRead ?? false;
+        final watchedGenes = ref.watch(preferencesProvider).watchedGenes;
         return PaperCard(
           publication: pub,
           isBookmarked: bookmarks.contains(pub.id),
           isRead: isRead,
+          watchedGenes: watchedGenes,
           onTap: () {
             ref.read(annotationsProvider.notifier).markRead(pub);
             Navigator.of(context).push(
@@ -404,13 +406,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             );
           },
           onArchive: () {
-            ref.read(localStorageProvider).hidePaper(pub.id);
+            ref.read(archivedProvider.notifier).archive(pub);
             setState(() {
               _results = _results.where((p) => p.id != pub.id).toList();
             });
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Publication archived.'),
+                content: Text('Moved to Saved → Archive.'),
                 duration: Duration(seconds: 2),
               ),
             );

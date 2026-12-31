@@ -8,6 +8,7 @@ import '../../core/widgets/journal_cover.dart';
 import '../../domain/repositories/publication_repository.dart';
 import '../../providers/app_providers.dart';
 import '../search/search_screen.dart';
+import 'fav_journals_feed_screen.dart';
 
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
@@ -604,9 +605,27 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
-      itemCount: favItems.length,
+      itemCount: favItems.length + 1,
       itemBuilder: (context, index) {
-        final j = favItems[index];
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: FilledButton.tonalIcon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const FavJournalsFeedScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.dynamic_feed_rounded, size: 18),
+              label: Text(
+                'View All Fav. Journals Feed (${favItems.length})',
+              ),
+            ),
+          );
+        }
+        final j = favItems[index - 1];
         return _buildJournalCard(
           context,
           j,

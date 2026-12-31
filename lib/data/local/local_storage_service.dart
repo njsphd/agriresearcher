@@ -16,6 +16,7 @@ class LocalStorageService {
   static const String _notificationsBoxName = 'notifications';
   static const String _prefsBoxName = 'preferences';
   static const String _hiddenBoxName = 'hidden_papers';
+  static const String _archivedBoxName = 'archived_papers';
 
   late final Box<String> _cacheBox;
   late final Box<String> _bookmarksBox;
@@ -26,6 +27,7 @@ class LocalStorageService {
   late final Box<String> _notificationsBox;
   late final Box<String> _prefsBox;
   late final Box<String> _hiddenBox;
+  late final Box<String> _archivedBox;
 
   bool _initialized = false;
 
@@ -41,6 +43,7 @@ class LocalStorageService {
     _notificationsBox = await Hive.openBox<String>(_notificationsBoxName);
     _prefsBox = await Hive.openBox<String>(_prefsBoxName);
     _hiddenBox = await Hive.openBox<String>(_hiddenBoxName);
+    _archivedBox = await Hive.openBox<String>(_archivedBoxName);
     _initialized = true;
   }
 
@@ -106,15 +109,56 @@ class LocalStorageService {
     await _bookmarksBox.delete(id);
   }
 
-  // Hidden papers
+  // Hidden / archived papers
   Set<String> getHiddenIds() => _hiddenBox.keys.cast<String>().toSet();
 
   Future<void> hidePaper(String id) async {
     await _hiddenBox.put(id, '1');
   }
 
+  Future<void> unhidePaper(String id) async {
+    await _hiddenBox.delete(id);
+  }
+
   Future<void> clearHidden() async {
     await _hiddenBox.clear();
+  }
+
+  List<Publication> getArchivedPapers() {
+    return _archivedBox.values
+        .map((raw) {
+          try {
+            return Publication.fromJson(
+              jsonDecode(raw) as Map<String, dynamic>,
+            );
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<Publication>()
+        .toList()
+      ..sort((a, b) =>
+          (b.fetchedAt ?? DateTime(2000)).compareTo(a.fetchedAt ?? DateTime(2000)));
+  }
+
+  Future<void> archivePaper(Publication pub) async {
+    await _hiddenBox.put(pub.id, '1');
+    await _archivedBox.put(
+      pub.id,
+      jsonEncode(pub.copyWith(fetchedAt: DateTime.now()).toJson()),
+    );
+  }
+
+  Future<void> unarchivePaper(String id) async {
+    await _hiddenBox.delete(id);
+    await _archivedBox.delete(id);
+  }
+
+  Future<void> clearArchived() async {
+    for (final id in _archivedBox.keys.cast<String>()) {
+      await _hiddenBox.delete(id);
+    }
+    await _archivedBox.clear();
   }
 
   // Collections

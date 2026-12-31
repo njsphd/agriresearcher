@@ -75,6 +75,22 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
     await _save(state.copyWith(darkMode: !state.darkMode));
   }
 
+  Future<void> toggleHideReadInFeed() async {
+    await _save(state.copyWith(hideReadInFeed: !state.hideReadInFeed));
+  }
+
+  Future<void> toggleWatchedGene(String gene) async {
+    final trimmed = gene.trim();
+    if (trimmed.isEmpty) return;
+    final next = List<String>.from(state.watchedGenes);
+    if (next.any((g) => g.toLowerCase() == trimmed.toLowerCase())) {
+      next.removeWhere((g) => g.toLowerCase() == trimmed.toLowerCase());
+    } else {
+      next.add(trimmed);
+    }
+    await _save(state.copyWith(watchedGenes: next));
+  }
+
   Future<void> toggleTopic(String topicId) async {
     final next = List<String>.from(state.followedTopics);
     if (next.contains(topicId)) {
@@ -558,7 +574,44 @@ class FeedNotifier extends Notifier<FeedState> {
       items: state.items.where((p) => p.id != id).toList(),
     );
   }
+
+  Future<void> archivePaper(Publication pub) async {
+    await ref.read(archivedProvider.notifier).archive(pub);
+    state = state.copyWith(
+      items: state.items.where((p) => p.id != pub.id).toList(),
+    );
+  }
 }
+
+class ArchivedNotifier extends Notifier<List<Publication>> {
+  @override
+  List<Publication> build() {
+    return ref.watch(localStorageProvider).getArchivedPapers();
+  }
+
+  Future<void> archive(Publication pub) async {
+    await ref.read(localStorageProvider).archivePaper(pub);
+    final stamped = pub.copyWith(fetchedAt: DateTime.now());
+    state = [
+      stamped,
+      ...state.where((p) => p.id != pub.id),
+    ];
+  }
+
+  Future<void> unarchive(String id) async {
+    await ref.read(localStorageProvider).unarchivePaper(id);
+    state = state.where((p) => p.id != id).toList();
+  }
+
+  Future<void> clearAll() async {
+    await ref.read(localStorageProvider).clearArchived();
+    state = const [];
+  }
+}
+
+final archivedProvider =
+    NotifierProvider<ArchivedNotifier, List<Publication>>(
+        ArchivedNotifier.new);
 
 final latestFeedProvider = NotifierProvider<FeedNotifier, FeedState>(
   () => FeedNotifier(FeedTab.latest),

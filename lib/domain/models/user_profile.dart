@@ -70,11 +70,13 @@ class ResearchPreferences {
   const ResearchPreferences({
     this.onboardingComplete = false,
     this.darkMode = false,
+    this.hideReadInFeed = false,
     this.followedTopics = const ['rice_research', 'genomic_selection', 'plant_breeding'],
     this.customKeywords = const ['Oryza sativa', 'Genomic selection', 'QTL mapping'],
     this.followedJournals = const ['Theoretical and Applied Genetics', 'Rice'],
     this.favoriteJournals = const [],
     this.followedAuthors = const [],
+    this.watchedGenes = const ['Xa23', 'Pi9', 'Bph14', 'Sub1', 'Saltol', 'Dro1'],
     this.customSubjects = const [],
     this.customJournals = const [],
     this.customResearchers = const [],
@@ -82,11 +84,13 @@ class ResearchPreferences {
 
   final bool onboardingComplete;
   final bool darkMode;
+  final bool hideReadInFeed;
   final List<String> followedTopics;
   final List<String> customKeywords;
   final List<String> followedJournals;
   final List<String> favoriteJournals;
   final List<String> followedAuthors;
+  final List<String> watchedGenes;
   final List<Map<String, String>> customSubjects;
   final List<Map<String, String>> customJournals;
   final List<String> customResearchers;
@@ -94,11 +98,13 @@ class ResearchPreferences {
   ResearchPreferences copyWith({
     bool? onboardingComplete,
     bool? darkMode,
+    bool? hideReadInFeed,
     List<String>? followedTopics,
     List<String>? customKeywords,
     List<String>? followedJournals,
     List<String>? favoriteJournals,
     List<String>? followedAuthors,
+    List<String>? watchedGenes,
     List<Map<String, String>>? customSubjects,
     List<Map<String, String>>? customJournals,
     List<String>? customResearchers,
@@ -106,11 +112,13 @@ class ResearchPreferences {
     return ResearchPreferences(
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
       darkMode: darkMode ?? this.darkMode,
+      hideReadInFeed: hideReadInFeed ?? this.hideReadInFeed,
       followedTopics: followedTopics ?? this.followedTopics,
       customKeywords: customKeywords ?? this.customKeywords,
       followedJournals: followedJournals ?? this.followedJournals,
       favoriteJournals: favoriteJournals ?? this.favoriteJournals,
       followedAuthors: followedAuthors ?? this.followedAuthors,
+      watchedGenes: watchedGenes ?? this.watchedGenes,
       customSubjects: customSubjects ?? this.customSubjects,
       customJournals: customJournals ?? this.customJournals,
       customResearchers: customResearchers ?? this.customResearchers,
@@ -120,11 +128,13 @@ class ResearchPreferences {
   Map<String, dynamic> toJson() => {
     'onboardingComplete': onboardingComplete,
     'darkMode': darkMode,
+    'hideReadInFeed': hideReadInFeed,
     'followedTopics': followedTopics,
     'customKeywords': customKeywords,
     'followedJournals': followedJournals,
     'favoriteJournals': favoriteJournals,
     'followedAuthors': followedAuthors,
+    'watchedGenes': watchedGenes,
     'customSubjects': customSubjects,
     'customJournals': customJournals,
     'customResearchers': customResearchers,
@@ -134,6 +144,7 @@ class ResearchPreferences {
       ResearchPreferences(
         onboardingComplete: json['onboardingComplete'] as bool? ?? false,
         darkMode: json['darkMode'] as bool? ?? false,
+        hideReadInFeed: json['hideReadInFeed'] as bool? ?? false,
         followedTopics: List<String>.from(
           json['followedTopics'] as List? ??
               const ['rice_research', 'genomic_selection', 'plant_breeding'],
@@ -151,6 +162,10 @@ class ResearchPreferences {
         ),
         followedAuthors: List<String>.from(
           json['followedAuthors'] as List? ?? const [],
+        ),
+        watchedGenes: List<String>.from(
+          json['watchedGenes'] as List? ??
+              const ['Xa23', 'Pi9', 'Bph14', 'Sub1', 'Saltol', 'Dro1'],
         ),
         customSubjects: (json['customSubjects'] as List? ?? const [])
             .whereType<Map>()
