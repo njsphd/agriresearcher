@@ -222,7 +222,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => SearchScreen(initialQuery: j.name),
+                              builder: (_) =>
+                                  SearchScreen(initialQuery: j.effectiveQuery),
                             ),
                           );
                         },
@@ -268,6 +269,27 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                                             color: scheme.onSurfaceVariant,
                                           ),
                                         ),
+                                        if (j.isAgriSection)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: scheme.primary
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              'Agri section',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: scheme.primary,
+                                              ),
+                                            ),
+                                          ),
                                         if (j.isOpenAccess)
                                           Container(
                                             padding: const EdgeInsets.symmetric(
