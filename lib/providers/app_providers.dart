@@ -118,6 +118,106 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
     }
     await _save(state.copyWith(followedAuthors: next));
   }
+
+  Future<void> addCustomSubject({
+    required String name,
+    required String group,
+    String query = '',
+    String description = '',
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final id = 'custom_subj_${trimmed.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
+    final nextSubjects = List<Map<String, String>>.from(state.customSubjects)
+      ..removeWhere((s) => s['id'] == id)
+      ..add({
+        'id': id,
+        'name': trimmed,
+        'group': group,
+        'query': query.trim().isEmpty ? trimmed : query.trim(),
+        'description': description.trim().isEmpty
+            ? 'Custom research topic added by you.'
+            : description.trim(),
+      });
+    final nextTopics = List<String>.from(state.followedTopics);
+    if (!nextTopics.contains(id)) nextTopics.add(id);
+    await _save(state.copyWith(
+      customSubjects: nextSubjects,
+      followedTopics: nextTopics,
+    ));
+  }
+
+  Future<void> removeCustomSubject(String id) async {
+    final nextSubjects = List<Map<String, String>>.from(state.customSubjects)
+      ..removeWhere((s) => s['id'] == id);
+    final nextTopics = List<String>.from(state.followedTopics)..remove(id);
+    await _save(state.copyWith(
+      customSubjects: nextSubjects,
+      followedTopics: nextTopics,
+    ));
+  }
+
+  Future<void> addCustomJournal({
+    required String name,
+    required String discipline,
+    String publisher = '',
+    String issn = '',
+    bool isOpenAccess = false,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final id = 'custom_jrn_${DateTime.now().millisecondsSinceEpoch}';
+    final nextJournals = List<Map<String, String>>.from(state.customJournals)
+      ..add({
+        'id': id,
+        'name': trimmed,
+        'publisher': publisher.trim().isEmpty ? 'Custom Journal' : publisher.trim(),
+        'issn': issn.trim(),
+        'discipline': discipline,
+        'isOpenAccess': isOpenAccess ? 'true' : 'false',
+      });
+    final nextFollowed = List<String>.from(state.followedJournals);
+    if (!nextFollowed.contains(trimmed)) nextFollowed.add(trimmed);
+    await _save(state.copyWith(
+      customJournals: nextJournals,
+      followedJournals: nextFollowed,
+    ));
+  }
+
+  Future<void> removeCustomJournal(String id, String name) async {
+    final nextJournals = List<Map<String, String>>.from(state.customJournals)
+      ..removeWhere((j) => j['id'] == id);
+    final nextFollowed = List<String>.from(state.followedJournals)..remove(name);
+    await _save(state.copyWith(
+      customJournals: nextJournals,
+      followedJournals: nextFollowed,
+    ));
+  }
+
+  Future<void> addCustomResearcher(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final nextResearchers = List<String>.from(state.customResearchers);
+    if (!nextResearchers.any((r) => r.toLowerCase() == trimmed.toLowerCase())) {
+      nextResearchers.insert(0, trimmed);
+    }
+    final nextFollowed = List<String>.from(state.followedAuthors);
+    if (!nextFollowed.contains(trimmed)) nextFollowed.add(trimmed);
+    await _save(state.copyWith(
+      customResearchers: nextResearchers,
+      followedAuthors: nextFollowed,
+    ));
+  }
+
+  Future<void> removeCustomResearcher(String name) async {
+    final nextResearchers = List<String>.from(state.customResearchers)
+      ..remove(name);
+    final nextFollowed = List<String>.from(state.followedAuthors)..remove(name);
+    await _save(state.copyWith(
+      customResearchers: nextResearchers,
+      followedAuthors: nextFollowed,
+    ));
+  }
 }
 
 final preferencesProvider =

@@ -74,6 +74,9 @@ class ResearchPreferences {
     this.customKeywords = const ['Oryza sativa', 'Genomic selection', 'QTL mapping'],
     this.followedJournals = const ['Theoretical and Applied Genetics', 'Rice'],
     this.followedAuthors = const [],
+    this.customSubjects = const [],
+    this.customJournals = const [],
+    this.customResearchers = const [],
   });
 
   final bool onboardingComplete;
@@ -82,6 +85,9 @@ class ResearchPreferences {
   final List<String> customKeywords;
   final List<String> followedJournals;
   final List<String> followedAuthors;
+  final List<Map<String, String>> customSubjects;
+  final List<Map<String, String>> customJournals;
+  final List<String> customResearchers;
 
   ResearchPreferences copyWith({
     bool? onboardingComplete,
@@ -90,6 +96,9 @@ class ResearchPreferences {
     List<String>? customKeywords,
     List<String>? followedJournals,
     List<String>? followedAuthors,
+    List<Map<String, String>>? customSubjects,
+    List<Map<String, String>>? customJournals,
+    List<String>? customResearchers,
   }) {
     return ResearchPreferences(
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
@@ -98,6 +107,9 @@ class ResearchPreferences {
       customKeywords: customKeywords ?? this.customKeywords,
       followedJournals: followedJournals ?? this.followedJournals,
       followedAuthors: followedAuthors ?? this.followedAuthors,
+      customSubjects: customSubjects ?? this.customSubjects,
+      customJournals: customJournals ?? this.customJournals,
+      customResearchers: customResearchers ?? this.customResearchers,
     );
   }
 
@@ -108,6 +120,9 @@ class ResearchPreferences {
     'customKeywords': customKeywords,
     'followedJournals': followedJournals,
     'followedAuthors': followedAuthors,
+    'customSubjects': customSubjects,
+    'customJournals': customJournals,
+    'customResearchers': customResearchers,
   };
 
   factory ResearchPreferences.fromJson(Map<String, dynamic> json) =>
@@ -128,6 +143,17 @@ class ResearchPreferences {
         ),
         followedAuthors: List<String>.from(
           json['followedAuthors'] as List? ?? const [],
+        ),
+        customSubjects: (json['customSubjects'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => e.map((k, v) => MapEntry(k.toString(), v.toString())))
+            .toList(),
+        customJournals: (json['customJournals'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => e.map((k, v) => MapEntry(k.toString(), v.toString())))
+            .toList(),
+        customResearchers: List<String>.from(
+          json['customResearchers'] as List? ?? const [],
         ),
       );
 }
