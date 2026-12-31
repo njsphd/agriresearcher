@@ -39,6 +39,11 @@ class OpenAlexApi {
         filters.publicationType!.isNotEmpty) {
       filterParts.add('type:${filters.publicationType!.toLowerCase()}');
     }
+    final hasIssn =
+        filters.journalIssn != null && filters.journalIssn!.trim().isNotEmpty;
+    if (hasIssn) {
+      filterParts.add('primary_location.source.issn:${filters.journalIssn!.trim()}');
+    }
 
     final queryParams = <String, String>{
       'page': page.toString(),
@@ -49,7 +54,9 @@ class OpenAlexApi {
 
     final effectiveSearch = [
       if (search != null && search.trim().isNotEmpty) search.trim(),
-      if (filters.journal != null && filters.journal!.trim().isNotEmpty)
+      if (!hasIssn &&
+          filters.journal != null &&
+          filters.journal!.trim().isNotEmpty)
         filters.journal!.trim(),
       if (filters.author != null && filters.author!.trim().isNotEmpty)
         filters.author!.trim(),

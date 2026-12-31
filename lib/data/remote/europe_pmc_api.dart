@@ -13,12 +13,22 @@ class EuropePmcApi {
 
   Future<List<Publication>> search({
     required String query,
+    String? journalIssn,
     int page = 1,
     int pageSize = AppConstants.defaultPageSize,
     String sort = 'P_PDATE_D desc', // newest first
     bool openAccessOnly = false,
   }) async {
-    final fullQuery = openAccessOnly ? '($query) AND OPEN_ACCESS:Y' : query;
+    final trimmed = query.trim();
+    final parts = <String>[
+      if (journalIssn != null && journalIssn.trim().isNotEmpty)
+        'ISSN:"${journalIssn.trim()}"',
+      if (trimmed.isNotEmpty) '($trimmed)',
+      if (openAccessOnly) 'OPEN_ACCESS:Y',
+    ];
+    final fullQuery = parts.join(' AND ');
+    if (fullQuery.isEmpty) return const [];
+
     final uri = Uri.parse('${AppConstants.europePmcBaseUrl}/search').replace(
       queryParameters: {
         'query': fullQuery,

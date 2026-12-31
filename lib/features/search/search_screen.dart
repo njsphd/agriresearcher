@@ -11,9 +11,16 @@ import '../../providers/app_providers.dart';
 import '../paper_detail/paper_detail_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key, this.initialQuery = ''});
+  const SearchScreen({
+    super.key,
+    this.initialQuery = '',
+    this.initialFilters,
+    this.journalTitle,
+  });
 
   final String initialQuery;
+  final SearchFilters? initialFilters;
+  final String? journalTitle;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -26,18 +33,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Timer? _debounce;
   List<Publication> _results = [];
-  SearchFilters _filters = const SearchFilters();
+  late SearchFilters _filters = widget.initialFilters ?? const SearchFilters();
   bool _isLoading = false;
   bool _isLoadingMore = false;
   int _page = 1;
   bool _hasMore = true;
   String? _error;
 
+  bool get _hasJournalScope =>
+      _filters.journalIssn != null && _filters.journalIssn!.trim().isNotEmpty;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    if (widget.initialQuery.trim().isNotEmpty) {
+    if (widget.initialQuery.trim().isNotEmpty || _hasJournalScope) {
       Future.microtask(() => _runSearch(reset: true));
     }
   }
@@ -56,7 +66,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         !_isLoading &&
         !_isLoadingMore &&
         _hasMore &&
-        _controller.text.trim().isNotEmpty) {
+        (_controller.text.trim().isNotEmpty || _hasJournalScope)) {
       _runSearch(reset: false);
     }
   }
@@ -64,7 +74,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _onQueryChanged(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (value.trim().isNotEmpty) {
+      if (value.trim().isNotEmpty || _hasJournalScope) {
         _runSearch(reset: true);
       } else {
         setState(() {
@@ -77,7 +87,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _runSearch({required bool reset}) async {
     final query = _controller.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty && !_hasJournalScope) return;
 
     setState(() {
       if (reset) {
@@ -241,6 +251,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final annotations = ref.watch(annotationsProvider);
     final filterCount = _filters.activeFilterCount;
 
+    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -248,19 +260,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.only(right: 4),
           child: TextField(
             controller: _controller,
-            autofocus: widget.initialQuery.isEmpty,
+            autofocus: widget.initialQuery.isEmpty && !_hasJournalScope,
             textInputAction: TextInputAction.search,
             onChanged: _onQueryChanged,
             onSubmitted: (_) => _runSearch(reset: true),
             decoration: InputDecoration(
-              hintText: 'Title, author, DOI, journal, QTL...',
+              hintText: _hasJournalScope
+                  ? 'Search inside ${widget.journalTitle ?? _filters.journal ?? 'journal'}...'
+                  : 'Title, author, DOI, journal, QTL...',
               prefixIcon: const Icon(Icons.search_rounded, size: 20),
               suffixIcon: _controller.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.close_rounded, size: 18),
                       onPressed: () {
                         _controller.clear();
-                        setState(() => _results = []);
+                        if (_hasJournalScope) {
+                          _runSearch(reset: true);
+                        } else {
+                          setState(() => _results = []);
+                        }
                       },
                     )
                   : null,
@@ -280,7 +298,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ],
       ),
-      body: _buildBody(bookmarks, annotations),
+      body: Column(
+        children: [
+          if (_hasJournalScope)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: scheme.primaryContainer.withValues(alpha: 0.45),
+              child: Row(
+                children: [
+                  Icon(Icons.menu_book_rounded, size: 16, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${widget.journalTitle ?? _filters.journal ?? 'Journal'} • ISSN ${_filters.journalIssn} • Recent first',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _buildBody(bookmarks, annotations)),
+        ],
+      ),
     );
   }
 
@@ -301,7 +347,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         onAction: () => _runSearch(reset: true),
       );
     }
-    if (_controller.text.trim().isEmpty) {
+    if (_controller.text.trim().isEmpty && !_hasJournalScope) {
       return const EmptyState(
         icon: Icons.science_outlined,
         title: 'Search 250M+ scientific works',

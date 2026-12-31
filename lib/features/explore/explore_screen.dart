@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/disciplines.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/journal_cover.dart';
+import '../../domain/repositories/publication_repository.dart';
 import '../../providers/app_providers.dart';
 import '../search/search_screen.dart';
 
@@ -222,8 +223,17 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  SearchScreen(initialQuery: j.effectiveQuery),
+                              builder: (_) => SearchScreen(
+                                initialQuery: j.isAgriSection
+                                    ? 'agriculture OR crop OR plant OR rice OR wheat OR maize OR breeding OR genetics'
+                                    : '',
+                                journalTitle: j.name,
+                                initialFilters: SearchFilters(
+                                  journal: j.name,
+                                  journalIssn: j.issn,
+                                  sort: SearchSort.newest,
+                                ),
+                              ),
                             ),
                           );
                         },

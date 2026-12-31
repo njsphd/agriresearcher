@@ -11,6 +11,7 @@ class SearchFilters {
     this.yearTo,
     this.publicationType,
     this.journal,
+    this.journalIssn,
     this.subject,
     this.author,
     this.sort = SearchSort.relevance,
@@ -21,6 +22,7 @@ class SearchFilters {
   final int? yearTo;
   final String? publicationType;
   final String? journal;
+  final String? journalIssn;
   final String? subject;
   final String? author;
   final SearchSort sort;
@@ -31,6 +33,7 @@ class SearchFilters {
     int? yearTo,
     String? publicationType,
     String? journal,
+    String? journalIssn,
     String? subject,
     String? author,
     SearchSort? sort,
@@ -38,6 +41,7 @@ class SearchFilters {
     bool clearYearTo = false,
     bool clearType = false,
     bool clearJournal = false,
+    bool clearJournalIssn = false,
     bool clearSubject = false,
     bool clearAuthor = false,
   }) {
@@ -47,6 +51,7 @@ class SearchFilters {
       yearTo: clearYearTo ? null : (yearTo ?? this.yearTo),
       publicationType: clearType ? null : (publicationType ?? this.publicationType),
       journal: clearJournal ? null : (journal ?? this.journal),
+      journalIssn: clearJournalIssn ? null : (journalIssn ?? this.journalIssn),
       subject: clearSubject ? null : (subject ?? this.subject),
       author: clearAuthor ? null : (author ?? this.author),
       sort: sort ?? this.sort,
@@ -58,7 +63,10 @@ class SearchFilters {
     if (openAccessOnly) count++;
     if (yearFrom != null || yearTo != null) count++;
     if (publicationType != null && publicationType!.isNotEmpty) count++;
-    if (journal != null && journal!.isNotEmpty) count++;
+    if ((journal != null && journal!.isNotEmpty) ||
+        (journalIssn != null && journalIssn!.isNotEmpty)) {
+      count++;
+    }
     if (subject != null && subject!.isNotEmpty) count++;
     if (author != null && author!.isNotEmpty) count++;
     return count;

@@ -226,7 +226,9 @@ class PublicationRepositoryImpl implements PublicationRepository {
     int pageSize = AppConstants.defaultPageSize,
   }) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return const [];
+    final hasJournalIssn =
+        filters.journalIssn != null && filters.journalIssn!.trim().isNotEmpty;
+    if (trimmed.isEmpty && !hasJournalIssn) return const [];
 
     // Direct DOI lookup via Crossref when query looks like a DOI
     if (trimmed.startsWith('10.') && trimmed.contains('/')) {
@@ -238,6 +240,12 @@ class PublicationRepositoryImpl implements PublicationRepository {
       SearchSort.relevance => 'relevance_score:desc',
       SearchSort.newest => 'publication_date:desc',
       SearchSort.citations => 'cited_by_count:desc',
+    };
+
+    final epmcSort = switch (filters.sort) {
+      SearchSort.relevance => 'AUTH_FIRST desc',
+      SearchSort.newest => 'P_PDATE_D desc',
+      SearchSort.citations => 'CITED desc',
     };
 
     final merged = <String, Publication>{};
@@ -254,12 +262,14 @@ class PublicationRepositoryImpl implements PublicationRepository {
       _europePmc
           .search(
             query: trimmed,
+            journalIssn: hasJournalIssn ? filters.journalIssn : null,
             page: page,
             pageSize: (pageSize / 2).ceil(),
+            sort: epmcSort,
             openAccessOnly: filters.openAccessOnly,
           )
           .catchError((_) => const <Publication>[]),
-      if (page == 1)
+      if (page == 1 && !hasJournalIssn)
         _pubMed
             .search(query: trimmed, maxResults: 6)
             .catchError((_) => const <Publication>[]),

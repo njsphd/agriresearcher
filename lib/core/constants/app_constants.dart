@@ -3,7 +3,7 @@ class AppConstants {
 
   static const String appName = 'AgriResearcher';
   static const String appTagline = 'Scientific Research Discovery Platform';
-  static const String appVersion = '1.0.3';
+  static const String appVersion = '1.0.4';
   static const String creatorAttribution = 'Created by N. Jagadeeshselvam';
 
   // Scientific API base URLs
