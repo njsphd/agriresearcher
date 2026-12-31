@@ -113,7 +113,7 @@ class PublicationRepositoryImpl implements PublicationRepository {
     bool forceRefresh = false,
   }) async {
     final cacheKey =
-        'feed_v2_${tab.name}_p${page}_${interests.take(3).join('_')}';
+        'feed_v3_${tab.name}_p${page}_${interests.take(3).join('_')}';
 
     if (!forceRefresh && page == 1) {
       final cached = _storage.readCachedFeed(cacheKey);
@@ -169,6 +169,10 @@ class PublicationRepositoryImpl implements PublicationRepository {
       _europePmc
           .search(
             query: query,
+            titleAbsTerms: [
+              ...resolvedTerms.take(4),
+              ...followedAuthors.take(1),
+            ],
             yearFrom: yearFrom,
             page: page,
             pageSize: (pageSize / 2).ceil(),
@@ -187,8 +191,8 @@ class PublicationRepositoryImpl implements PublicationRepository {
       }
     }
 
-    // Remove clearly off-topic papers (e.g. cardiology/clinical papers leaking from Europe PMC)
-    final relevant = merged.values
+    // Remove clearly off-topic papers (e.g. cardiology/neurology papers leaking from broad matches)
+    final deduplicated = merged.values
         .where((p) => _isRelevant(
               p,
               resolvedTerms,
@@ -196,8 +200,6 @@ class PublicationRepositoryImpl implements PublicationRepository {
               followedAuthors,
             ))
         .toList();
-
-    final deduplicated = relevant.isNotEmpty ? relevant : merged.values.toList();
 
     if (deduplicated.isEmpty) {
       // Fallback to stale cache if offline or rate-limited

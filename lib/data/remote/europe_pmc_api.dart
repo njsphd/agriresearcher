@@ -13,6 +13,7 @@ class EuropePmcApi {
 
   Future<List<Publication>> search({
     required String query,
+    List<String>? titleAbsTerms,
     String? journalIssn,
     int? yearFrom,
     int page = 1,
@@ -21,10 +22,15 @@ class EuropePmcApi {
     bool openAccessOnly = false,
   }) async {
     final trimmed = query.trim();
+    final topicExpr = (titleAbsTerms != null && titleAbsTerms.isNotEmpty)
+        ? titleAbsTerms
+            .map((t) => 'TITLE_ABS:"${t.replaceAll('"', '').trim()}"')
+            .join(' OR ')
+        : trimmed;
     final parts = <String>[
       if (journalIssn != null && journalIssn.trim().isNotEmpty)
         'ISSN:"${journalIssn.trim()}"',
-      if (trimmed.isNotEmpty) '($trimmed)',
+      if (topicExpr.isNotEmpty) '($topicExpr)',
       if (yearFrom != null)
         'FIRST_PDATE:[$yearFrom-01-01 TO ${DateTime.now().year + 1}-12-31]',
       if (openAccessOnly) 'OPEN_ACCESS:Y',
