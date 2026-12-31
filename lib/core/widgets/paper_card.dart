@@ -1,0 +1,248 @@
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../domain/models/publication.dart';
+import '../theme/app_theme.dart';
+
+class PaperCard extends StatelessWidget {
+  const PaperCard({
+    super.key,
+    required this.publication,
+    required this.isBookmarked,
+    required this.isRead,
+    required this.onTap,
+    required this.onBookmarkToggle,
+    this.onHide,
+  });
+
+  final Publication publication;
+  final bool isBookmarked;
+  final bool isRead;
+  final VoidCallback onTap;
+  final VoidCallback onBookmarkToggle;
+  final VoidCallback? onHide;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final p = publication;
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Journal + date + Open Access badge
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      p.journal,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (p.isOpenAccess)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.openAccessGreen.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lock_open_rounded,
+                            size: 11,
+                            color: AppTheme.openAccessGreen,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            'Open Access',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.openAccessGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (onHide != null)
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 18,
+                      iconColor: scheme.onSurfaceVariant,
+                      onSelected: (value) {
+                        if (value == 'hide') onHide!();
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'hide',
+                          child: Row(
+                            children: [
+                              Icon(Icons.visibility_off_outlined, size: 18),
+                              SizedBox(width: 8),
+                              Text('Hide irrelevant'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Title
+              Text(
+                p.title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.28,
+                      color: isRead
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              // Authors & Date
+              Text(
+                '${p.authorsPreview}  •  ${p.formattedDate}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (p.abstractText.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  p.abstractPreview,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        height: 1.42,
+                        color: scheme.onSurface.withValues(alpha: 0.85),
+                      ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              // Metadata chips
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _MetaPill(label: p.category),
+                  _MetaPill(label: p.publicationType),
+                  if (p.citationCount > 0)
+                    _MetaPill(
+                      label: '${p.citationCount} citations',
+                      icon: Icons.format_quote_rounded,
+                    ),
+                  if (p.doi != null && p.doi!.isNotEmpty)
+                    _MetaPill(label: 'DOI: ${p.doi}'),
+                  _MetaPill(label: p.source),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Action row
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: onTap,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.menu_book_rounded, size: 17),
+                    label: Text(p.hasPdf ? 'Read PDF' : 'Read paper'),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: isBookmarked ? 'Remove bookmark' : 'Bookmark',
+                    icon: Icon(
+                      isBookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      color: isBookmarked ? scheme.primary : null,
+                    ),
+                    onPressed: onBookmarkToggle,
+                  ),
+                  IconButton(
+                    tooltip: 'Share paper',
+                    icon: const Icon(Icons.share_outlined, size: 20),
+                    onPressed: () {
+                      final link = p.doi != null
+                          ? 'https://doi.org/${p.doi}'
+                          : (p.publisherUrl ?? '');
+                      SharePlus.instance.share(
+                        ShareParams(
+                          text: '${p.title}\n${p.journal} (${p.formattedDate})\n$link',
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 3),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

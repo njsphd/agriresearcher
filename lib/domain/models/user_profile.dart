@@ -1,0 +1,133 @@
+class UserProfile {
+  const UserProfile({
+    required this.uid,
+    required this.displayName,
+    required this.email,
+    this.photoUrl,
+    this.institution = '',
+    this.discipline = 'Agricultural Sciences',
+    this.isGuest = true,
+  });
+
+  final String uid;
+  final String displayName;
+  final String email;
+  final String? photoUrl;
+  final String institution;
+  final String discipline;
+  final bool isGuest;
+
+  UserProfile copyWith({
+    String? displayName,
+    String? email,
+    String? photoUrl,
+    String? institution,
+    String? discipline,
+    bool? isGuest,
+  }) {
+    return UserProfile(
+      uid: uid,
+      displayName: displayName ?? this.displayName,
+      email: email ?? this.email,
+      photoUrl: photoUrl ?? this.photoUrl,
+      institution: institution ?? this.institution,
+      discipline: discipline ?? this.discipline,
+      isGuest: isGuest ?? this.isGuest,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'uid': uid,
+    'displayName': displayName,
+    'email': email,
+    'photoUrl': photoUrl,
+    'institution': institution,
+    'discipline': discipline,
+    'isGuest': isGuest,
+  };
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
+    uid: json['uid'] as String? ?? 'local_researcher',
+    displayName: json['displayName'] as String? ?? 'Researcher',
+    email: json['email'] as String? ?? '',
+    photoUrl: json['photoUrl'] as String?,
+    institution: json['institution'] as String? ?? '',
+    discipline: json['discipline'] as String? ?? 'Agricultural Sciences',
+    isGuest: json['isGuest'] as bool? ?? true,
+  );
+
+  static const UserProfile guest = UserProfile(
+    uid: 'local_researcher',
+    displayName: 'Guest Researcher',
+    email: 'Local offline mode',
+    institution: 'Set institution in Profile',
+    discipline: 'Agricultural Sciences',
+    isGuest: true,
+  );
+}
+
+class ResearchPreferences {
+  const ResearchPreferences({
+    this.onboardingComplete = false,
+    this.darkMode = false,
+    this.followedTopics = const ['rice_research', 'genomic_selection', 'plant_breeding'],
+    this.customKeywords = const ['Oryza sativa', 'Genomic selection', 'QTL mapping'],
+    this.followedJournals = const ['Theoretical and Applied Genetics', 'Rice'],
+    this.followedAuthors = const [],
+  });
+
+  final bool onboardingComplete;
+  final bool darkMode;
+  final List<String> followedTopics;
+  final List<String> customKeywords;
+  final List<String> followedJournals;
+  final List<String> followedAuthors;
+
+  ResearchPreferences copyWith({
+    bool? onboardingComplete,
+    bool? darkMode,
+    List<String>? followedTopics,
+    List<String>? customKeywords,
+    List<String>? followedJournals,
+    List<String>? followedAuthors,
+  }) {
+    return ResearchPreferences(
+      onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+      darkMode: darkMode ?? this.darkMode,
+      followedTopics: followedTopics ?? this.followedTopics,
+      customKeywords: customKeywords ?? this.customKeywords,
+      followedJournals: followedJournals ?? this.followedJournals,
+      followedAuthors: followedAuthors ?? this.followedAuthors,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'onboardingComplete': onboardingComplete,
+    'darkMode': darkMode,
+    'followedTopics': followedTopics,
+    'customKeywords': customKeywords,
+    'followedJournals': followedJournals,
+    'followedAuthors': followedAuthors,
+  };
+
+  factory ResearchPreferences.fromJson(Map<String, dynamic> json) =>
+      ResearchPreferences(
+        onboardingComplete: json['onboardingComplete'] as bool? ?? false,
+        darkMode: json['darkMode'] as bool? ?? false,
+        followedTopics: List<String>.from(
+          json['followedTopics'] as List? ??
+              const ['rice_research', 'genomic_selection', 'plant_breeding'],
+        ),
+        customKeywords: List<String>.from(
+          json['customKeywords'] as List? ??
+              const ['Oryza sativa', 'Genomic selection', 'QTL mapping'],
+        ),
+        followedJournals: List<String>.from(
+          json['followedJournals'] as List? ??
+              const ['Theoretical and Applied Genetics', 'Rice'],
+        ),
+        followedAuthors: List<String>.from(
+          json['followedAuthors'] as List? ?? const [],
+        ),
+      );
+}
