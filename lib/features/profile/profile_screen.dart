@@ -1,13 +1,81 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/update_checker.dart';
 import '../../providers/app_providers.dart';
 import '../auth/auth_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Checking GitHub for updates...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+    try {
+      final info = await UpdateChecker.checkForUpdates();
+      if (!context.mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(info.hasUpdate ? 'Update Available' : 'You’re Up to Date'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                info.hasUpdate
+                    ? 'Version ${info.latestVersion} is available (installed: ${info.currentVersion}).'
+                    : 'AgriResearcher v${info.currentVersion} is the latest release on GitHub.',
+              ),
+              if (info.hasUpdate && info.releaseNotes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  info.releaseNotes,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+            if (info.hasUpdate)
+              FilledButton.icon(
+                onPressed: () {
+                  final target = info.apkDownloadUrl ?? info.releaseUrl;
+                  launchUrl(
+                    Uri.parse(target),
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text('Download'),
+              ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not check updates: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  }
 
   void _editProfileDialog(BuildContext context, WidgetRef ref) {
     final profile = ref.read(userProfileProvider);
@@ -177,6 +245,14 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     );
                   },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.system_update_rounded),
+                  title: const Text('Check for Updates'),
+                  subtitle: Text('Current version v${AppConstants.appVersion}'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _checkForUpdates(context),
                 ),
                 const Divider(height: 1),
                 ListTile(

@@ -162,10 +162,10 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
             // Compact active-interests strip
             final chips = prefs.customKeywords.take(5).toList();
             return SizedBox(
-              height: 44,
+              height: 54,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 itemCount: chips.length + 1,
                 separatorBuilder: (_, __) => const SizedBox(width: 6),
                 itemBuilder: (context, i) {
