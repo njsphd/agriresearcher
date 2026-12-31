@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/disciplines.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/journal_cover.dart';
 import '../../providers/app_providers.dart';
 import '../search/search_screen.dart';
 
-class ExploreScreen extends ConsumerWidget {
+class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends ConsumerState<ExploreScreen> {
+  String _selectedJournalSubject = 'All';
+
+  @override
+  Widget build(BuildContext context) {
     final prefs = ref.watch(preferencesProvider);
     final scheme = Theme.of(context).colorScheme;
 
@@ -81,58 +90,14 @@ class ExploreScreen extends ConsumerWidget {
               ],
             ),
 
-            // Journals tab
-            ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: AppDisciplines.featuredJournals.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final j = AppDisciplines.featuredJournals[index];
-                final followed = prefs.followedJournals.contains(j.name);
-                return Card(
-                  child: ListTile(
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => SearchScreen(initialQuery: j.name),
-                        ),
-                      );
-                    },
-                    leading: CircleAvatar(
-                      backgroundColor: scheme.primaryContainer,
-                      child: Icon(
-                        Icons.menu_book_rounded,
-                        color: scheme.primary,
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(
-                      j.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text('${j.publisher} • ISSN ${j.issn}'),
-                    trailing: FilledButton.tonal(
-                      onPressed: () {
-                        ref
-                            .read(preferencesProvider.notifier)
-                            .toggleJournal(j.name);
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: followed ? scheme.primary : null,
-                        foregroundColor: followed ? scheme.onPrimary : null,
-                      ),
-                      child: Text(followed ? 'Following' : 'Follow'),
-                    ),
-                  ),
-                );
-              },
-            ),
+            // Journals tab — Subject-wise with cover pages
+            _buildJournalsTab(context, prefs.followedJournals, scheme),
 
             // Researchers tab
             ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: AppDisciplines.featuredResearchers.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final author = AppDisciplines.featuredResearchers[index];
                 final followed = prefs.followedAuthors.contains(author);
@@ -179,6 +144,187 @@ class ExploreScreen extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildJournalsTab(
+    BuildContext context,
+    List<String> followedJournals,
+    ColorScheme scheme,
+  ) {
+    final subjects = AppDisciplines.journalSubjects;
+    final displayedSubjects = _selectedJournalSubject == 'All'
+        ? subjects.where((s) => s != 'All').toList()
+        : [_selectedJournalSubject];
+
+    return Column(
+      children: [
+        // Subject filter strip
+        SizedBox(
+          height: 54,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            itemCount: subjects.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final subj = subjects[i];
+              final selected = _selectedJournalSubject == subj;
+              return ChoiceChip(
+                label: Text(subj),
+                selected: selected,
+                onSelected: (_) =>
+                    setState(() => _selectedJournalSubject = subj),
+              );
+            },
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: displayedSubjects.map((subj) {
+              final items = AppDisciplines.featuredJournals
+                  .where((j) => j.discipline == subj)
+                  .toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            subj,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Text(
+                          '${items.length} journals',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ...items.map((j) {
+                    final followed = followedJournals.contains(j.name);
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => SearchScreen(initialQuery: j.name),
+                            ),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              JournalCover(journal: j),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      j.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      j.publisher,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          'ISSN ${j.issn}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        if (j.isOpenAccess)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppTheme.openAccessGreen
+                                                  .withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: const Text(
+                                              'Open Access',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.openAccessGreen,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  ref
+                                      .read(preferencesProvider.notifier)
+                                      .toggleJournal(j.name);
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      followed ? scheme.primary : null,
+                                  foregroundColor:
+                                      followed ? scheme.onPrimary : null,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text(followed ? 'Following' : 'Follow'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 }
