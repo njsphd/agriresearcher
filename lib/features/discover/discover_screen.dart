@@ -227,11 +227,32 @@ class _FeedTabViewState extends ConsumerState<_FeedTabView>
             onBookmarkToggle: () {
               ref.read(bookmarksProvider.notifier).toggle(pub);
             },
+            onToggleRead: () {
+              final next = !isRead;
+              ref.read(annotationsProvider.notifier).markRead(pub, isRead: next);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    next ? 'Marked as read.' : 'Marked as unread.',
+                  ),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            },
+            onArchive: () {
+              ref.read(_provider.notifier).hidePaper(pub.id);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Publication archived from your feed.'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
             onHide: () {
               ref.read(_provider.notifier).hidePaper(pub.id);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Publication hidden from your feed.'),
+                  content: Text('Publication archived from your feed.'),
                   duration: Duration(seconds: 2),
                 ),
               );

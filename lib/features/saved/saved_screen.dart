@@ -161,10 +161,11 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                           itemCount: filtered.length,
                           itemBuilder: (context, i) {
                             final pub = filtered[i];
+                            final isRead = annotations[pub.id]?.isRead ?? false;
                             return PaperCard(
                               publication: pub,
                               isBookmarked: true,
-                              isRead: annotations[pub.id]?.isRead ?? false,
+                              isRead: isRead,
                               onTap: () {
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
@@ -176,6 +177,37 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                               onBookmarkToggle: () => ref
                                   .read(bookmarksProvider.notifier)
                                   .toggle(pub),
+                              onToggleRead: () {
+                                final next = !isRead;
+                                ref
+                                    .read(annotationsProvider.notifier)
+                                    .markRead(pub, isRead: next);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      next
+                                          ? 'Marked as read.'
+                                          : 'Marked as unread.',
+                                    ),
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                              archiveLabel: 'Remove',
+                              onArchive: () {
+                                ref.read(bookmarksProvider.notifier).toggle(pub);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text('Removed from Saved.'),
+                                    action: SnackBarAction(
+                                      label: 'Undo',
+                                      onPressed: () => ref
+                                          .read(bookmarksProvider.notifier)
+                                          .toggle(pub),
+                                    ),
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),

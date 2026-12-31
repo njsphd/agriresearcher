@@ -375,10 +375,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           );
         }
         final pub = _results[index];
+        final isRead = annotations[pub.id]?.isRead ?? false;
         return PaperCard(
           publication: pub,
           isBookmarked: bookmarks.contains(pub.id),
-          isRead: annotations[pub.id]?.isRead ?? false,
+          isRead: isRead,
           onTap: () {
             ref.read(annotationsProvider.notifier).markRead(pub);
             Navigator.of(context).push(
@@ -389,6 +390,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           },
           onBookmarkToggle: () {
             ref.read(bookmarksProvider.notifier).toggle(pub);
+          },
+          onToggleRead: () {
+            final next = !isRead;
+            ref.read(annotationsProvider.notifier).markRead(pub, isRead: next);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  next ? 'Marked as read.' : 'Marked as unread.',
+                ),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
+          onArchive: () {
+            ref.read(localStorageProvider).hidePaper(pub.id);
+            setState(() {
+              _results = _results.where((p) => p.id != pub.id).toList();
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Publication archived.'),
+                duration: Duration(seconds: 2),
+              ),
+            );
           },
         );
       },

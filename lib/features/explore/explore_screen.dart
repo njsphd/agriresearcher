@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/disciplines.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/journal_cover.dart';
 import '../../domain/repositories/publication_repository.dart';
 import '../../providers/app_providers.dart';
@@ -18,7 +19,7 @@ class ExploreScreen extends ConsumerStatefulWidget {
 class _ExploreScreenState extends ConsumerState<ExploreScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
-      TabController(length: 3, vsync: this)..addListener(_onTabChanged);
+      TabController(length: 4, vsync: this)..addListener(_onTabChanged);
   String _selectedJournalSubject = 'All';
 
   static const _coverPalettes = <List<int>>[
@@ -29,6 +30,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     [0xFF14532D, 0xFF16A34A],
     [0xFF78350F, 0xFFD97706],
   ];
+
+  static const Color _favStarColor = Color(0xFFF59E0B);
 
   void _onTabChanged() {
     if (mounted) setState(() {});
@@ -45,6 +48,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
   String get _fabLabel => switch (_tabController.index) {
         0 => 'Add Subject',
         1 => 'Add Journal',
+        2 => 'Add Journal',
         _ => 'Add Researcher',
       };
 
@@ -53,6 +57,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
       case 0:
         _showAddSubjectDialog();
       case 1:
+        _showAddJournalDialog(defaultFavorite: true);
+      case 2:
         _showAddJournalDialog();
       default:
         _showAddResearcherDialog();
@@ -148,7 +154,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     );
   }
 
-  void _showAddJournalDialog() {
+  void _showAddJournalDialog({bool defaultFavorite = false}) {
     final nameCtrl = TextEditingController();
     final issnCtrl = TextEditingController();
     final publisherCtrl = TextEditingController();
@@ -157,6 +163,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
         .toList();
     var discipline = subjects.first;
     var isOpenAccess = false;
+    var markFavorite = defaultFavorite;
 
     showDialog<void>(
       context: context,
@@ -212,6 +219,16 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
                   value: isOpenAccess,
                   onChanged: (v) => setDialogState(() => isOpenAccess = v),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Add to Fav. Journals'),
+                  secondary: const Icon(
+                    Icons.star_rounded,
+                    color: _favStarColor,
+                  ),
+                  value: markFavorite,
+                  onChanged: (v) => setDialogState(() => markFavorite = v),
+                ),
               ],
             ),
           ),
@@ -230,10 +247,17 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
                       publisher: publisherCtrl.text,
                       issn: issnCtrl.text,
                       isOpenAccess: isOpenAccess,
+                      markFavorite: markFavorite,
                     );
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Added & followed "$name"')),
+                  SnackBar(
+                    content: Text(
+                      markFavorite
+                          ? 'Added "$name" to Fav. Journals'
+                          : 'Added & followed "$name"',
+                    ),
+                  ),
                 );
               },
               child: const Text('Add'),
@@ -342,6 +366,14 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
       ),
     ];
 
+    final customJournalIds =
+        prefs.customJournals.map((m) => m['id'] ?? '').toSet();
+    final customJournals = <JournalSuggestion>[
+      for (var i = 0; i < prefs.customJournals.length; i++)
+        _customMapToJournal(prefs.customJournals[i], i),
+    ];
+    final allJournals = [...customJournals, ...AppDisciplines.featuredJournals];
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Explore'),
@@ -363,10 +395,22 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: scheme.primary,
           indicatorColor: scheme.primary,
           tabs: const [
             Tab(text: 'Subjects'),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.star_rounded, size: 17, color: _favStarColor),
+                  SizedBox(width: 4),
+                  Text('Fav. Journals'),
+                ],
+              ),
+            ),
             Tab(text: 'Journals'),
             Tab(text: 'Researchers'),
           ],
@@ -380,7 +424,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          // Subjects tab
+          // 1. Subjects tab
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
             children: [
@@ -444,15 +488,27 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
             ],
           ),
 
-          // Journals tab — Subject-wise with cover pages + custom journals
-          _buildJournalsTab(
+          // 2. Fav. Journals tab
+          _buildFavJournalsTab(
             context,
+            allJournals,
             prefs.followedJournals,
-            prefs.customJournals,
+            prefs.favoriteJournals,
+            customJournalIds,
             scheme,
           ),
 
-          // Researchers tab — custom + featured
+          // 3. Journals tab — Subject-wise with cover pages + custom journals
+          _buildJournalsTab(
+            context,
+            allJournals,
+            prefs.followedJournals,
+            prefs.favoriteJournals,
+            customJournalIds,
+            scheme,
+          ),
+
+          // 4. Researchers tab — custom + featured
           ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
             itemCount: allResearchers.length,
@@ -523,25 +579,58 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
     );
   }
 
+  Widget _buildFavJournalsTab(
+    BuildContext context,
+    List<JournalSuggestion> allJournals,
+    List<String> followedJournals,
+    List<String> favoriteJournals,
+    Set<String> customJournalIds,
+    ColorScheme scheme,
+  ) {
+    final favItems = allJournals
+        .where((j) => favoriteJournals.contains(j.name))
+        .toList();
+
+    if (favItems.isEmpty) {
+      return EmptyState(
+        icon: Icons.star_outline_rounded,
+        title: 'No favorite journals yet',
+        message:
+            'Tap the star icon on any important journal in the Journals tab to pin it here for quick access.',
+        actionLabel: 'Browse Journals',
+        onAction: () => _tabController.animateTo(2),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
+      itemCount: favItems.length,
+      itemBuilder: (context, index) {
+        final j = favItems[index];
+        return _buildJournalCard(
+          context,
+          j,
+          followed: followedJournals.contains(j.name),
+          isFavorite: true,
+          isCustom: customJournalIds.contains(j.id),
+          scheme: scheme,
+        );
+      },
+    );
+  }
+
   Widget _buildJournalsTab(
     BuildContext context,
+    List<JournalSuggestion> allJournals,
     List<String> followedJournals,
-    List<Map<String, String>> customJournalMaps,
+    List<String> favoriteJournals,
+    Set<String> customJournalIds,
     ColorScheme scheme,
   ) {
     final subjects = AppDisciplines.journalSubjects;
     final displayedSubjects = _selectedJournalSubject == 'All'
         ? subjects.where((s) => s != 'All').toList()
         : [_selectedJournalSubject];
-
-    final customJournalIds =
-        customJournalMaps.map((m) => m['id'] ?? '').toSet();
-    final customJournals = <JournalSuggestion>[
-      for (var i = 0; i < customJournalMaps.length; i++)
-        _customMapToJournal(customJournalMaps[i], i),
-    ];
-
-    final allJournals = [...customJournals, ...AppDisciplines.featuredJournals];
 
     return Column(
       children: [
@@ -600,169 +689,201 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen>
                       ],
                     ),
                   ),
-                  ...items.map((j) {
-                    final followed = followedJournals.contains(j.name);
-                    final isCustom = customJournalIds.contains(j.id);
-                    final hasIssn = j.issn.trim().isNotEmpty;
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => SearchScreen(
-                                initialQuery: j.isAgriSection
-                                    ? 'agriculture OR crop OR plant OR rice OR wheat OR maize OR breeding OR genetics'
-                                    : (hasIssn ? '' : j.name),
-                                journalTitle: j.name,
-                                initialFilters: SearchFilters(
-                                  journal: j.name,
-                                  journalIssn: hasIssn ? j.issn : null,
-                                  sort: SearchSort.newest,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              JournalCover(journal: j),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      j.name,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14.5,
-                                        height: 1.25,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      j.publisher,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        if (hasIssn)
-                                          Text(
-                                            'ISSN ${j.issn}',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                          ),
-                                        if (j.isAgriSection)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: scheme.primary
-                                                  .withValues(alpha: 0.12),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              'Agri section',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: scheme.primary,
-                                              ),
-                                            ),
-                                          ),
-                                        if (j.isOpenAccess)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppTheme.openAccessGreen
-                                                  .withValues(alpha: 0.14),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: const Text(
-                                              'Open Access',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppTheme.openAccessGreen,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  FilledButton.tonal(
-                                    onPressed: () {
-                                      ref
-                                          .read(preferencesProvider.notifier)
-                                          .toggleJournal(j.name);
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor:
-                                          followed ? scheme.primary : null,
-                                      foregroundColor:
-                                          followed ? scheme.onPrimary : null,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    child: Text(followed ? 'Following' : 'Follow'),
-                                  ),
-                                  if (isCustom)
-                                    IconButton(
-                                      tooltip: 'Remove journal',
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                      ),
-                                      onPressed: () => ref
-                                          .read(preferencesProvider.notifier)
-                                          .removeCustomJournal(j.id, j.name),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+                  ...items.map(
+                    (j) => _buildJournalCard(
+                      context,
+                      j,
+                      followed: followedJournals.contains(j.name),
+                      isFavorite: favoriteJournals.contains(j.name),
+                      isCustom: customJournalIds.contains(j.id),
+                      scheme: scheme,
+                    ),
+                  ),
                 ],
               );
             }).toList(),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildJournalCard(
+    BuildContext context,
+    JournalSuggestion j, {
+    required bool followed,
+    required bool isFavorite,
+    required bool isCustom,
+    required ColorScheme scheme,
+  }) {
+    final hasIssn = j.issn.trim().isNotEmpty;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => SearchScreen(
+                initialQuery: j.isAgriSection
+                    ? 'agriculture OR crop OR plant OR rice OR wheat OR maize OR breeding OR genetics'
+                    : (hasIssn ? '' : j.name),
+                journalTitle: j.name,
+                initialFilters: SearchFilters(
+                  journal: j.name,
+                  journalIssn: hasIssn ? j.issn : null,
+                  sort: SearchSort.newest,
+                ),
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              JournalCover(journal: j),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      j.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      j.publisher,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (hasIssn)
+                          Text(
+                            'ISSN ${j.issn}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (j.isAgriSection)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Agri section',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ),
+                        if (j.isOpenAccess)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.openAccessGreen
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'Open Access',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.openAccessGreen,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: isFavorite
+                            ? 'Remove from Fav. Journals'
+                            : 'Add to Fav. Journals',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          isFavorite
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: isFavorite
+                              ? _favStarColor
+                              : scheme.onSurfaceVariant,
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(preferencesProvider.notifier)
+                              .toggleFavoriteJournal(j.name);
+                        },
+                      ),
+                      if (isCustom)
+                        IconButton(
+                          tooltip: 'Remove journal',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                          ),
+                          onPressed: () => ref
+                              .read(preferencesProvider.notifier)
+                              .removeCustomJournal(j.id, j.name),
+                        ),
+                    ],
+                  ),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      ref
+                          .read(preferencesProvider.notifier)
+                          .toggleJournal(j.name);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: followed ? scheme.primary : null,
+                      foregroundColor: followed ? scheme.onPrimary : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: Text(followed ? 'Following' : 'Follow'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

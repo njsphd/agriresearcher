@@ -73,6 +73,7 @@ class ResearchPreferences {
     this.followedTopics = const ['rice_research', 'genomic_selection', 'plant_breeding'],
     this.customKeywords = const ['Oryza sativa', 'Genomic selection', 'QTL mapping'],
     this.followedJournals = const ['Theoretical and Applied Genetics', 'Rice'],
+    this.favoriteJournals = const [],
     this.followedAuthors = const [],
     this.customSubjects = const [],
     this.customJournals = const [],
@@ -84,6 +85,7 @@ class ResearchPreferences {
   final List<String> followedTopics;
   final List<String> customKeywords;
   final List<String> followedJournals;
+  final List<String> favoriteJournals;
   final List<String> followedAuthors;
   final List<Map<String, String>> customSubjects;
   final List<Map<String, String>> customJournals;
@@ -95,6 +97,7 @@ class ResearchPreferences {
     List<String>? followedTopics,
     List<String>? customKeywords,
     List<String>? followedJournals,
+    List<String>? favoriteJournals,
     List<String>? followedAuthors,
     List<Map<String, String>>? customSubjects,
     List<Map<String, String>>? customJournals,
@@ -106,6 +109,7 @@ class ResearchPreferences {
       followedTopics: followedTopics ?? this.followedTopics,
       customKeywords: customKeywords ?? this.customKeywords,
       followedJournals: followedJournals ?? this.followedJournals,
+      favoriteJournals: favoriteJournals ?? this.favoriteJournals,
       followedAuthors: followedAuthors ?? this.followedAuthors,
       customSubjects: customSubjects ?? this.customSubjects,
       customJournals: customJournals ?? this.customJournals,
@@ -119,6 +123,7 @@ class ResearchPreferences {
     'followedTopics': followedTopics,
     'customKeywords': customKeywords,
     'followedJournals': followedJournals,
+    'favoriteJournals': favoriteJournals,
     'followedAuthors': followedAuthors,
     'customSubjects': customSubjects,
     'customJournals': customJournals,
@@ -140,6 +145,9 @@ class ResearchPreferences {
         followedJournals: List<String>.from(
           json['followedJournals'] as List? ??
               const ['Theoretical and Applied Genetics', 'Rice'],
+        ),
+        favoriteJournals: List<String>.from(
+          json['favoriteJournals'] as List? ?? const [],
         ),
         followedAuthors: List<String>.from(
           json['followedAuthors'] as List? ?? const [],

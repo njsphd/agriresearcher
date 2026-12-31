@@ -107,6 +107,16 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
     await _save(state.copyWith(followedJournals: next));
   }
 
+  Future<void> toggleFavoriteJournal(String journalName) async {
+    final next = List<String>.from(state.favoriteJournals);
+    if (next.contains(journalName)) {
+      next.remove(journalName);
+    } else {
+      next.add(journalName);
+    }
+    await _save(state.copyWith(favoriteJournals: next));
+  }
+
   Future<void> toggleAuthor(String authorName) async {
     final trimmed = authorName.trim();
     if (trimmed.isEmpty) return;
@@ -163,6 +173,7 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
     String publisher = '',
     String issn = '',
     bool isOpenAccess = false,
+    bool markFavorite = false,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
@@ -178,9 +189,14 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
       });
     final nextFollowed = List<String>.from(state.followedJournals);
     if (!nextFollowed.contains(trimmed)) nextFollowed.add(trimmed);
+    final nextFavorites = List<String>.from(state.favoriteJournals);
+    if (markFavorite && !nextFavorites.contains(trimmed)) {
+      nextFavorites.add(trimmed);
+    }
     await _save(state.copyWith(
       customJournals: nextJournals,
       followedJournals: nextFollowed,
+      favoriteJournals: nextFavorites,
     ));
   }
 
@@ -188,9 +204,11 @@ class PreferencesNotifier extends Notifier<ResearchPreferences> {
     final nextJournals = List<Map<String, String>>.from(state.customJournals)
       ..removeWhere((j) => j['id'] == id);
     final nextFollowed = List<String>.from(state.followedJournals)..remove(name);
+    final nextFavorites = List<String>.from(state.favoriteJournals)..remove(name);
     await _save(state.copyWith(
       customJournals: nextJournals,
       followedJournals: nextFollowed,
+      favoriteJournals: nextFavorites,
     ));
   }
 
